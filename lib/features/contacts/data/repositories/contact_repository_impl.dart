@@ -58,7 +58,7 @@ class ContactRepositoryImpl implements ContactRepository {
 
     } catch (e) {
       debugPrint('API FAILED: skip=$skip, error=$e');
-      rethrow;
+     return false;
     }
   }
 

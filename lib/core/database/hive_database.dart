@@ -25,6 +25,18 @@ class HiveDatabase {
     );
   }
 
+  // Initialize Hive using temporary storage during tests.
+  static Future<void> initForTesting(String path) async {
+    Hive.init(path);
+
+    contactsBox = await Hive.openBox<String>(
+      contactsBoxName,
+    );
+
+    syncQueueBox = await Hive.openBox<String>(
+      syncQueueBoxName,
+    );
+  }
   // Save a contact
   static Future<void> saveContact(
       ContactModel contact,
