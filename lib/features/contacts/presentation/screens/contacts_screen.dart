@@ -1,43 +1,26 @@
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:cached_network_image/cached_network_image.dart';
-import 'dart:async';
-import '../providers/contact_providers.dart';
+
 import '../../domain/entities/contact.dart';
+import '../providers/contact_providers.dart';
+import '../providers/contacts_controller.dart';
+import '../providers/contacts_state.dart';
+
+import '../widget/contact_card.dart';
 import 'add_contact_screen.dart';
 
 class ContactsScreen extends ConsumerStatefulWidget {
   const ContactsScreen({super.key});
 
   @override
-  ConsumerState<ContactsScreen> createState() =>
-      _ContactsScreenState();
+  ConsumerState<ContactsScreen> createState() => _ContactsScreenState();
 }
 
-class _ContactsScreenState
-    extends ConsumerState<ContactsScreen> {
-  final ScrollController _scrollController =
-  ScrollController();
-
-  int _currentPage = 0;
-  bool _isLoadingMore = false;
-  bool _hasMore = true;
-  String? _paginationError;
-
-  static const int pageSize = 10;
-
+class _ContactsScreenState extends ConsumerState<ContactsScreen> {
+  final ScrollController _scrollController = ScrollController();
   final TextEditingController _searchController =
   TextEditingController();
-
-  Timer? _debounce;
-
-  List<Contact>? _searchResults;
-
-  bool _isSearching = false;
-  bool _isSearchLoading = false;
-
-  int _searchRequestId = 0;
 
   @override
   void initState() {
@@ -45,109 +28,45 @@ class _ContactsScreenState
 
     _scrollController.addListener(_onScroll);
 
-    Future.microtask(() async {
-      final repository = ref.read(contactRepositoryProvider);
-
-      if (repository.hasAllRemoteContactsCached()) {
-        if (!mounted) return;
-
-        setState(() {
-          _hasMore = false;
-          _currentPage = 20;
-        });
-
-        debugPrint('All remote contacts are already cached.');
-      } else {
-        await _loadPage(0);
-      }
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      ref.read(contactsControllerProvider.notifier).initialize();
     });
   }
 
   void _onScroll() {
-    if (_isSearching) return;
     if (!_scrollController.hasClients) return;
 
-    final position = _scrollController.position;
+    final controllerState = ref.read(contactsControllerProvider);
 
-    debugPrint(
-      'SCROLL: pixels=${position.pixels}, '
-          'max=${position.maxScrollExtent}, '
-          'loading=$_isLoadingMore, '
-          'hasMore=$_hasMore',
+    if (controllerState.isSearching ||
+        controllerState.isLoadingMore ||
+        !controllerState.hasMore) {
+      return;
+    }
+
+    if (_scrollController.position.pixels >=
+        _scrollController.position.maxScrollExtent - 200) {
+      ref.read(contactsControllerProvider.notifier).loadNextPage();
+    }
+  }
+
+  Future<void> _openAddContact() async {
+    await Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (_) => const AddContactScreen(),
+      ),
     );
-
-    if (position.pixels >= position.maxScrollExtent - 200 &&
-        !_isLoadingMore &&
-        _hasMore) {
-      debugPrint('TRIGGERING NEXT PAGE');
-      _loadNextPage();
-    }
   }
 
-  Future<void> _loadPage(int page) async {
-    if (_isLoadingMore || !_hasMore) return;
-
-    setState(() {
-      _isLoadingMore = true;
-      _paginationError = null;
-    });
-
-    try {
-      final repository =
-      ref.read(contactRepositoryProvider);
-
-      final hasMore = await repository.refreshContacts(
-        limit: pageSize,
-        skip: page * pageSize,
-      );
-
-      if (!mounted) return;
-
-      setState(() {
-        _currentPage = page;
-        _hasMore = hasMore;
-      });
-    } catch (e) {
-      if (!mounted) return;
-
-      setState(() {
-        _paginationError = 'Unable to load contacts. Check your internet connection.';
-      });
-    } finally {
-      if (mounted) {
-        setState(() {
-          _isLoadingMore = false;
-        });
-
-        WidgetsBinding.instance.addPostFrameCallback((_) {
-          if (!mounted || !_scrollController.hasClients) return;
-
-          final position = _scrollController.position;
-
-          if (position.pixels >= position.maxScrollExtent - 200 &&
-              !_isLoadingMore &&
-              _hasMore) {
-            _loadNextPage();
-          }
-        });
-      }
-    }
-  }
-
-  Future<void> _loadNextPage() async {
-    if (_isLoadingMore || !_hasMore) return;
-
-    await _loadPage(_currentPage + 1);
-  }
-
-  Future<void> _refresh() async {
-    setState(() {
-      _currentPage = 0;
-      _hasMore = true;
-      _paginationError = null;
-    });
-
-    await _loadPage(0);
+  Future<void> _openContact(Contact contact) async {
+    await Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (_) => AddContactScreen(contact: contact),
+      ),
+    );
   }
 
   Future<void> _deleteContact(Contact contact) async {
@@ -155,334 +74,315 @@ class _ContactsScreenState
       context: context,
       builder: (dialogContext) {
         return AlertDialog(
-          title: const Text('Delete Contact'),
+          title: const Text('Delete contact?'),
           content: Text(
             'Are you sure you want to delete ${contact.fullName}?',
           ),
           actions: [
             TextButton(
-              onPressed: () {
-                Navigator.pop(dialogContext, false);
-              },
+              onPressed: () =>
+                  Navigator.pop(dialogContext, false),
               child: const Text('Cancel'),
             ),
             TextButton(
-              onPressed: () {
-                Navigator.pop(dialogContext, true);
-              },
-              child: const Text('Delete'),
+              onPressed: () =>
+                  Navigator.pop(dialogContext, true),
+              child: const Text(
+                'Delete',
+                style: TextStyle(color: Colors.red),
+              ),
             ),
           ],
         );
       },
     );
 
-    if (shouldDelete != true) return;
+    if (shouldDelete != true || !mounted) return;
 
     try {
-      final repository = ref.read(contactRepositoryProvider);
-
-      await repository.deleteContact(contact.localId);
+      await ref
+          .read(contactsControllerProvider.notifier)
+          .deleteContact(contact.localId);
 
       if (!mounted) return;
 
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
-          content: Text('Contact deleted successfully.'),
+          content: Text('Contact deleted successfully'),
         ),
       );
     } catch (e) {
       if (!mounted) return;
 
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text('Unable to delete contact: $e'),
+        const SnackBar(
+          content: Text('Unable to delete contact'),
         ),
       );
     }
   }
 
-  void _onSearchChanged(String query) {
-    _debounce?.cancel();
+  Future<void> _refresh() async {
+    await ref.read(contactsControllerProvider.notifier).refresh();
+  }
 
-    final normalizedQuery = query.trim();
+  Widget _buildSearchBar(ColorScheme colors) {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
+      child: TextField(
+        controller: _searchController,
+        onChanged: (value) {
+          ref
+              .read(contactsControllerProvider.notifier)
+              .onSearchChanged(value);
+        },
+        decoration: InputDecoration(
+          hintText: 'Search contacts...',
+          prefixIcon: const Icon(Icons.search),
+          suffixIcon: _searchController.text.isNotEmpty
+              ? IconButton(
+            icon: const Icon(Icons.close),
+            onPressed: () {
+              _searchController.clear();
+              ref
+                  .read(contactsControllerProvider.notifier)
+                  .onSearchChanged('');
+            },
+          )
+              : null,
+          filled: true,
+          fillColor: colors.surface,
+          contentPadding: const EdgeInsets.symmetric(
+            vertical: 14,
+          ),
+          border: OutlineInputBorder(
+            borderRadius: BorderRadius.circular(16),
+            borderSide: BorderSide.none,
+          ),
+        ),
+      ),
+    );
+  }
 
-    if (normalizedQuery.isEmpty) {
-      _searchRequestId++;
+  Widget _buildEmptyState({
+    required String title,
+    required String subtitle,
+    required IconData icon,
+  }) {
+    final colors = Theme.of(context).colorScheme;
 
-      setState(() {
-        _isSearching = false;
-        _isSearchLoading = false;
-        _searchResults = null;
-      });
+    return ListView(
+      physics: const AlwaysScrollableScrollPhysics(),
+      children: [
+        SizedBox(
+          height: MediaQuery.of(context).size.height * 0.35,
+          child: Center(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(
+                  icon,
+                  size: 65,
+                  color: colors.primary.withValues(alpha: 0.45),
+                ),
+                const SizedBox(height: 16),
+                Text(
+                  title,
+                  style: Theme.of(context).textTheme.titleMedium,
+                ),
+                const SizedBox(height: 6),
+                Text(
+                  subtitle,
+                  textAlign: TextAlign.center,
+                  style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                    color: colors.onSurfaceVariant,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ],
+    );
+  }
 
-      return;
+  Widget _buildContactList(
+      List<Contact> contacts,
+      ContactsState screenState,
+      ) {
+    final isSearching = screenState.isSearching;
+
+    if (isSearching && screenState.isSearchLoading) {
+      return const Center(
+        child: CircularProgressIndicator(),
+      );
     }
 
-    setState(() {
-      _isSearching = true;
-      _isSearchLoading = true;
-      _searchResults = null;
-    });
+    if (contacts.isEmpty) {
+      return _buildEmptyState(
+        title: isSearching
+            ? 'No contacts found'
+            : 'No contacts yet',
+        subtitle: isSearching
+            ? 'Try searching with another name or email.'
+            : 'Add your first contact to get started.',
+        icon: isSearching
+            ? Icons.search_off
+            : Icons.people_outline,
+      );
+    }
 
-    _debounce = Timer(
-      const Duration(milliseconds: 500),
-          () {
-        _performSearch(normalizedQuery);
+    return ListView.builder(
+      controller: _scrollController,
+      physics: const AlwaysScrollableScrollPhysics(),
+      padding: const EdgeInsets.only(
+        top: 8,
+        bottom: 100,
+      ),
+      itemCount: contacts.length +
+          ((!isSearching && screenState.isLoadingMore) ? 1 : 0) +
+          ((!isSearching && screenState.paginationError != null) ? 1 : 0),
+      itemBuilder: (context, index) {
+        if (index < contacts.length) {
+          final contact = contacts[index];
+
+          return ContactCard(
+            contact: contact,
+            onTap: () => _openContact(contact),
+            onDelete: () => _deleteContact(contact),
+          );
+        }
+
+        if (screenState.isLoadingMore) {
+          return const Padding(
+            padding: EdgeInsets.all(20),
+            child: Center(
+              child: CircularProgressIndicator(),
+            ),
+          );
+        }
+
+        if (screenState.paginationError != null) {
+          return Padding(
+            padding: const EdgeInsets.all(16),
+            child: Column(
+              children: [
+                Text(
+                  screenState.paginationError!,
+                  textAlign: TextAlign.center,
+                  style: const TextStyle(color: Colors.red),
+                ),
+                TextButton.icon(
+                  onPressed: () {
+                    ref
+                        .read(contactsControllerProvider.notifier)
+                        .loadNextPage();
+                  },
+                  icon: const Icon(Icons.refresh),
+                  label: const Text('Retry'),
+                ),
+              ],
+            ),
+          );
+        }
+
+        return const SizedBox.shrink();
       },
     );
   }
 
-  Future<void> _performSearch(String query) async {
-    final requestId = ++_searchRequestId;
-
-    try {
-      final repository = ref.read(contactRepositoryProvider);
-
-      final results = await repository.searchContacts(query);
-
-      if (!mounted || requestId != _searchRequestId) {
-        return;
-      }
-
-      setState(() {
-        _searchResults = results;
-        _isSearchLoading = false;
-      });
-    } catch (e) {
-      if (!mounted || requestId != _searchRequestId) {
-        return;
-      }
-
-      setState(() {
-        _searchResults = [];
-        _isSearchLoading = false;
-      });
-    }
-  }
-  @override
-  void dispose() {
-    _debounce?.cancel();
-    _searchController.dispose();
-
-    _scrollController.removeListener(_onScroll);
-    _scrollController.dispose();
-
-    super.dispose();
-  }
-
   @override
   Widget build(BuildContext context) {
+    // Keep the connectivity listener active for automatic sync.
     ref.watch(connectivitySyncServiceProvider);
-    final contactsAsync =
-    ref.watch(contactsStreamProvider);
+
+    final contactsAsync = ref.watch(contactsStreamProvider);
+    final screenState = ref.watch(contactsControllerProvider);
+    final colors = Theme.of(context).colorScheme;
 
     return Scaffold(
+      backgroundColor: Theme.of(context).scaffoldBackgroundColor,
+
       appBar: AppBar(
-        title: TextField(
-          controller: _searchController,
-          onChanged: _onSearchChanged,
-          decoration: const InputDecoration(
-            hintText: 'Search contacts...',
-            border: InputBorder.none,
-            prefixIcon: Icon(Icons.search),
-          ),
-        ),
-        actions: [
-          IconButton(
-            icon: const Icon(Icons.add),
-            tooltip: 'Add Contact',
-            onPressed: () {
-              Navigator.push(
-                context,
-                MaterialPageRoute(
-                  builder: (context) => const AddContactScreen(),
-                ),
-              );
-            },
-          ),
-        ],
-      ),
-      body: contactsAsync.when(
-        loading: () => const Center(
-          child: CircularProgressIndicator(),
-        ),
-        error: (error, stackTrace) => Center(
-          child: Text('Error: $error'),
-        ),
-        data: (contacts) {
-          final displayedContacts =
-          _isSearching ? (_searchResults ?? <Contact>[]) : contacts;
-          if (_isSearchLoading) {
-            return const Center(
-              child: CircularProgressIndicator(),
-            );
-          }
-          if (displayedContacts.isEmpty && _isLoadingMore && !_isSearching) {
-            return const Center(
-              child: CircularProgressIndicator(),
-            );
-          }
-
-          if (displayedContacts.isEmpty) {
-            return RefreshIndicator(
-              onRefresh: _refresh,
-              child: ListView(
-                physics:
-                const AlwaysScrollableScrollPhysics(),
-                children:  [
-                  SizedBox(height: 200),
-                  Center(
-                    child: Text(
-                      _isSearching
-                          ? 'No matching contacts found'
-                          : 'No contacts found',
-                    ),
-                  ),
-                ],
+        title: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Text(
+              'Contacts',
+              style: TextStyle(fontWeight: FontWeight.bold),
+            ),
+            Text(
+              'Manage your connections',
+              style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                color: colors.onSurfaceVariant,
               ),
-            );
-          }
+            ),
+          ],
+        ),
+        backgroundColor: Theme.of(context).scaffoldBackgroundColor,
+        elevation: 0,
+      ),
 
-          return RefreshIndicator(
-            onRefresh: _refresh,
-            child: ListView.builder(
-              controller: _scrollController,
-              physics:
-              const AlwaysScrollableScrollPhysics(),
-              itemCount: displayedContacts.length +
-                  (!_isSearching &&
-                      (_isLoadingMore || _paginationError != null)
-                      ? 1
-                      : 0),
-              itemBuilder: (context, index) {
-                if (index == displayedContacts.length) {
-                  if (_paginationError != null) {
-                    return TextButton(
-                      onPressed: _loadNextPage,
-                      child: const Text(
-                        'Loading failed. Tap to retry.',
-                      ),
-                    );
-                  }
+      body: Column(
+        children: [
+          _buildSearchBar(colors),
 
-                  return const Padding(
-                    padding: EdgeInsets.all(16),
-                    child: Center(
-                      child: CircularProgressIndicator(),
+          Expanded(
+            child: contactsAsync.when(
+              loading: () => const Center(
+                child: CircularProgressIndicator(),
+              ),
+              error: (error, stackTrace) => Center(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    const Icon(
+                      Icons.error_outline,
+                      size: 48,
+                      color: Colors.red,
                     ),
-                  );
-                }
+                    const SizedBox(height: 12),
+                    const Text('Unable to load contacts'),
+                    TextButton(
+                      onPressed: _refresh,
+                      child: const Text('Try again'),
+                    ),
+                  ],
+                ),
+              ),
+              data: (contacts) {
+                final displayedContacts = screenState.isSearching
+                    ? (screenState.searchResults ?? <Contact>[])
+                    : contacts;
 
-                return ContactTile(
-                  contact: displayedContacts[index],
-                  onTap: () {
-                    Navigator.push(
-                      context,
-                      MaterialPageRoute(
-                        builder: (context) => AddContactScreen(
-                          contact: displayedContacts[index],
-                        ),
-                      ),
-                    );
-                  },
-                  onDelete: () {
-                    _deleteContact(displayedContacts[index]);
-                  },
+                return RefreshIndicator(
+                  onRefresh: _refresh,
+                  child: _buildContactList(
+                    displayedContacts,
+                    screenState,
+                  ),
                 );
               },
             ),
-          );
-        },
-      ),
-    );
-  }
-}
-
-class ContactTile extends StatelessWidget {
-  final Contact contact;
-  final VoidCallback onTap;
-  final VoidCallback onDelete;
-  const ContactTile({
-    super.key,
-    required this.contact,
-    required this.onTap,
-    required this.onDelete,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return ListTile(
-      onTap: onTap,
-      trailing: IconButton(
-        icon: const Icon(
-          Icons.delete_outline,
-          color: Colors.red,
-        ),
-        tooltip: 'Delete contact',
-        onPressed: onDelete,
-      ),
-      leading: CircleAvatar(
-        radius: 25,
-
-        child: ClipOval(
-          child: contact.image != null &&
-              contact.image!.isNotEmpty
-              ? CachedNetworkImage(
-            imageUrl: contact.image!,
-            width: 50,
-            height: 50,
-            fit: BoxFit.cover,
-            placeholder: (context, url) =>
-            const Center(
-              child: SizedBox(
-                width: 18,
-                height: 18,
-                child: CircularProgressIndicator(
-                  strokeWidth: 2,
-                ),
-              ),
-            ),
-            errorWidget: (context, url, error) =>
-                _fallbackAvatar(),
-          )
-              : _fallbackAvatar(),
-        ),
-      ),
-      title: Text(
-        contact.fullName,
-        maxLines: 1,
-        overflow: TextOverflow.ellipsis,
-      ),
-      subtitle: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            contact.email,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
           ),
-          Text(contact.phone),
         ],
       ),
-      isThreeLine: true,
+
+      floatingActionButton: FloatingActionButton.extended(
+        onPressed: _openAddContact,
+        backgroundColor: colors.primary,
+        foregroundColor: colors.onPrimary,
+        icon: const Icon(Icons.person_add_alt_1),
+        label: const Text('Add contact'),
+      ),
     );
   }
 
-  Widget _fallbackAvatar() {
-    return Container(
-      width: 50,
-      height: 50,
-      alignment: Alignment.center,
-      color: Colors.blue.shade100,
-      child: Text(
-        contact.firstName.isNotEmpty
-            ? contact.firstName[0].toUpperCase()
-            : '?',
-        style: const TextStyle(
-          fontWeight: FontWeight.bold,
-        ),
-      ),
-    );
+  @override
+  void dispose() {
+    _scrollController.removeListener(_onScroll);
+    _scrollController.dispose();
+    _searchController.dispose();
+    super.dispose();
   }
 }
