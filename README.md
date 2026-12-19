@@ -1,37 +1,37 @@
 # Contacts Manager
 
-An offline-first contacts management application built with **Flutter**, **Riverpod**, and **Hive**. The app allows users to manage contacts even without an internet connection and automatically synchronizes pending changes when connectivity is restored.
+An offline-first contact management application built using Flutter and Dart. The application allows users to create, view, update, and delete contacts while maintaining local data availability even without an internet connection.
 
 ## Features
 
-- **Contact Management:** Create, view, edit, and delete contacts.
-- **Offline-First:** Access cached contacts and perform CRUD operations without an internet connection.
-- **Local Persistence:** Store contacts and pending synchronization operations using Hive.
-- **Automatic Synchronization:** Synchronize pending changes when network connectivity is restored.
-- **Search:** Search contacts locally and through the remote API, with debouncing to avoid unnecessary requests.
-- **Pagination:** Load contacts in pages instead of fetching the entire dataset at once.
-- **Error Handling:** Handle network failures and retain pending operations for retry.
-- **Responsive UI:** Reusable contact cards, form validation, and loading/error states.
+- Create, view, edit, and delete contacts.
+- Offline-first contact management.
+- Local data persistence using Hive.
+- Automatic synchronization when internet connectivity is restored.
+- Persistent synchronization queue for pending operations.
+- Contact search with debounce.
+- Paginated contact loading.
+- Network failure handling and retry support.
+- Form validation and prevention of duplicate submissions.
+- Responsive UI with reusable contact cards.
 
 ## Tech Stack
 
-| Technology | Purpose |
-|---|---|
-| Flutter | Cross-platform UI framework |
-| Dart | Programming language |
-| Riverpod | State management and dependency injection |
-| Hive | Local database |
-| Dio | HTTP client |
-| DummyJSON API | Remote contacts data |
-| connectivity_plus | Network connectivity monitoring |
-| GoRouter | Navigation |
-| UUID | Local contact identifiers |
-| Cached Network Image | Contact profile images |
-| Mocktail | Mocking dependencies in tests |
+- **Flutter:** UI framework.
+- **Dart:** Programming language.
+- **Riverpod:** State management and dependency injection.
+- **Hive:** Local database.
+- **Dio:** HTTP networking.
+- **DummyJSON:** Remote contacts API.
+- **connectivity_plus:** Network connectivity monitoring.
+- **GoRouter:** Navigation.
+- **UUID:** Unique local identifiers.
+- **Cached Network Image:** Contact profile images.
+- **Mocktail:** Unit testing and mocking.
 
 ## Architecture
 
-The application follows a layered architecture to separate UI, business logic, and data operations.
+The project follows a layered architecture that separates presentation, business logic, and data operations.
 
 ```text
 lib/
@@ -64,41 +64,45 @@ test/
 └── widget_test.dart
 ```
 
-### Layer responsibilities
+### Layer Responsibilities
 
-- **Presentation:** Screens, reusable widgets, Riverpod providers, and UI state management.
-- **Domain:** Contact entities and repository contracts.
-- **Data:** API communication, local persistence, repository implementation, and synchronization logic.
-- **Core:** Shared database and network functionality.
+- **Presentation Layer:** Handles screens, reusable widgets, UI state, and user interactions.
+- **Domain Layer:** Contains contact entities and repository contracts.
+- **Data Layer:** Handles API communication, local database operations, repository implementation, and synchronization.
+- **Core Layer:** Contains shared database and network functionality.
 
-## Offline-First Approach
+## Offline-First Implementation
 
-Hive acts as the local source of truth for contact data.
+Hive is used as the local source of truth for contact data.
 
-1. The application loads cached contacts from local storage.
-2. When online, it fetches contact data from the DummyJSON API.
-3. New contacts are saved locally immediately.
-4. Edits and deletions are reflected in the local database.
-5. Operations that require remote synchronization are added to a persistent sync queue.
-6. When connectivity returns, the synchronization service processes pending operations.
-7. Failed operations remain queued and can be retried.
+1. Contacts are loaded from local storage.
+2. When internet connectivity is available, the application fetches remote contacts from the API.
+3. New contacts are immediately saved locally.
+4. Contact updates and deletions are reflected in local storage.
+5. Operations requiring remote synchronization are stored in a persistent synchronization queue.
+6. When connectivity is restored, pending operations are processed automatically.
+7. Failed operations remain in the queue and can be retried.
 
-### Synchronization Queue
+## Synchronization Mechanism
 
-Pending operations are stored locally with information such as:
+The synchronization service processes pending operations stored in Hive.
 
-- Contact identifier
-- Operation type (create, update, or delete)
-- Creation timestamp
-- Retry attempt count
+The synchronization queue maintains:
 
-The synchronization service processes queued operations and updates the local contact's synchronization status after successful operations.
+- Contact identifier.
+- Operation type (create, update, delete).
+- Creation timestamp.
+- Retry attempt count.
 
-## API
+The service processes queued operations and updates local synchronization status after successful operations.
 
-This project uses the [DummyJSON Users API](https://dummyjson.com/users).
+It also prevents overlapping synchronization runs.
 
-| Method | Endpoint | Purpose |
+## API Integration
+
+This application uses the [DummyJSON Users API](https://dummyjson.com/users).
+
+| HTTP Method | Endpoint | Description |
 |---|---|---|
 | GET | `/users` | Fetch paginated contacts |
 | GET | `/users/search?q=` | Search contacts |
@@ -106,44 +110,44 @@ This project uses the [DummyJSON Users API](https://dummyjson.com/users).
 | PUT | `/users/{id}` | Simulate contact update |
 | DELETE | `/users/{id}` | Simulate contact deletion |
 
-**Important API limitation:** DummyJSON is a demonstration API. Its create, update, and delete endpoints return simulated responses and do not permanently modify the server database. The application therefore relies on Hive for persistent local data and demonstrates synchronization using the API responses.
+**Note:** DummyJSON is a demonstration API. Its create, update, and delete endpoints return simulated responses and do not permanently modify server data. Therefore, Hive maintains persistent local contact data.
 
 ## Getting Started
 
 ### Prerequisites
 
-- Flutter SDK 3.35.7 or compatible version
-- Dart SDK 3.9.2 or compatible version
+- Flutter SDK 3.35.7
+- Dart SDK 3.9.2
 - Android Studio or Visual Studio Code
 - Android device or emulator
 
 ### Installation
 
-1. Clone the repository:
+Clone the repository:
 
 ```bash
 git clone https://github.com/JayaramReddyK/contacts_manager.git
 ```
 
-2. Navigate to the project:
+Navigate to the project directory:
 
 ```bash
 cd contacts_manager
 ```
 
-3. Install dependencies:
+Install dependencies:
 
 ```bash
 flutter pub get
 ```
 
-4. Run the application:
+Run the application:
 
 ```bash
 flutter run
 ```
 
-## Running Tests
+## Testing
 
 Run all tests:
 
@@ -157,31 +161,54 @@ Run static analysis:
 flutter analyze
 ```
 
-The test suite covers:
+Generate a test coverage report:
 
-- Contact creation and local persistence.
+```bash
+flutter test --coverage
+```
+
+The coverage report is generated at:
+
+`coverage/lcov.info`
+
+### Test Cases
+
+The project includes tests for:
+
+- Creating contacts and saving them locally.
 - Updating locally created contacts.
 - Deleting locally created contacts.
-- Handling API refresh failures while preserving cached contacts.
-- Successful synchronization of create, update, and delete operations.
+- Handling API refresh failures while preserving cached data.
+- Successfully synchronizing create, update, and delete operations.
 - Retaining failed synchronization operations for retry.
 - Contact card rendering and user interactions.
 
+## Building a Release APK
+
+Generate the release APK using:
+
+```bash
+flutter build apk --release
+```
+
+The generated APK will be available at:
+
+`build/app/outputs/flutter-apk/app-release.apk`
+
 ## Assumptions and Known Limitations
 
-- Hive is the local source of truth.
-- The application is designed and tested primarily for Android.
-- DummyJSON is used as a demonstration backend, not a production persistence service.
-- Remote mutations cannot be verified against permanently stored server data because DummyJSON does not persist them.
-- Contact images depend on remote image URLs and may not load without internet access.
-- Synchronization requires network connectivity and retries operations that previously failed.
+- Hive acts as the local source of truth.
+- DummyJSON is used as a demonstration backend and does not permanently persist mutations.
+- Contact synchronization is performed when network connectivity is available.
+- Contact profile images require remote image access.
+- The application is primarily developed and tested for Android.
 
 ## Future Improvements
 
-- Replace DummyJSON with a persistent backend.
-- Add authentication and user-specific contacts.
-- Improve synchronization conflict resolution.
-- Add more comprehensive integration and end-to-end tests.
+- Integration with a persistent backend.
+- User authentication and account-specific contacts.
+- Improved synchronization conflict resolution.
+- Additional integration and end-to-end tests.
 
 ## Author
 
