@@ -1,6 +1,6 @@
 import 'dart:convert';
 import 'package:hive_flutter/hive_flutter.dart';
-import 'package:flutter/material.dart';
+
 import '../../features/contacts/data/models/contact_model.dart';
 
 class HiveDatabase {
@@ -85,18 +85,7 @@ class HiveDatabase {
     await contactsBox.clear();
   }
 
-  static void debugContactCount() {
-    final allContacts = contactsBox.values
-        .map(ContactModel.fromJsonString)
-        .toList();
 
-    final deletedCount =
-        allContacts.where((contact) => contact.isDeleted).length;
-
-    debugPrint('Total stored: ${allContacts.length}');
-    debugPrint('Deleted: $deletedCount');
-    debugPrint('Visible: ${getAllContacts().length}');
-  }
 
   static Future<void> saveRemoteTotal(int total) async {
     await syncQueueBox.put('remote_total', total.toString());

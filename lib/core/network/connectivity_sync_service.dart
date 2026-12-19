@@ -1,5 +1,5 @@
 import 'dart:async';
-import 'package:flutter/foundation.dart';
+
 import 'package:connectivity_plus/connectivity_plus.dart';
 
 import '../../features/contacts/data/services/contact_sync_service.dart';
@@ -19,21 +19,17 @@ class ConnectivitySyncService {
     _subscription = connectivity.onConnectivityChanged.listen(
           (results) {
         if (_hasConnection(results)) {
-          debugPrint('INTERNET AVAILABLE - Starting synchronization');
-
           syncService.syncPendingOperations();
-        } else {
-          debugPrint('INTERNET DISCONNECTED');
         }
       },
     );
 
     final results = await connectivity.checkConnectivity();
 
-    debugPrint('INITIAL CONNECTIVITY: $results');
+
 
     if (_hasConnection(results)) {
-      debugPrint('INITIAL SYNC STARTED');
+
 
       await syncService.syncPendingOperations();
     }

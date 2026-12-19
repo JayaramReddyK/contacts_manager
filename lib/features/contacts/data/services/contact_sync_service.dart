@@ -20,8 +20,7 @@ class ContactSyncService {
       final operations =
       HiveDatabase.getPendingSyncOperations();
 
-      debugPrint('SYNC WORKER STARTED');
-      debugPrint('PENDING OPERATIONS: ${operations.length}');
+
 
       for (final operation in operations) {
         final localId = operation['localId'] as String;
@@ -33,7 +32,7 @@ class ContactSyncService {
           await HiveDatabase.removeSyncOperation(localId);
           continue;
         }
-        debugPrint('PROCESSING: $operationType for $localId');
+
         try {
           switch (operationType) {
             case 'create':
@@ -94,7 +93,7 @@ class ContactSyncService {
                 'Unknown sync operation: $operationType',
               );
           }
-          debugPrint('SYNC SUCCESS: $operationType for $localId');
+
           // Remove the operation after successful processing.
           await HiveDatabase.removeSyncOperation(localId);
         } catch (e) {
@@ -105,7 +104,7 @@ class ContactSyncService {
         }
       }
     } finally {
-      debugPrint('SYNC WORKER FINISHED');
+      
       _isSyncing = false;
     }
   }

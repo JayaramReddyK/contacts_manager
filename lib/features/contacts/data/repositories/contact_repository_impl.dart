@@ -28,18 +28,14 @@ class ContactRepositoryImpl implements ContactRepository {
     int limit = 10,
     int skip = 0,
   }) async {
-    debugPrint('START API REQUEST: skip=$skip');
+
     try {
       final page = await remoteDataSource.getContacts(
         limit: limit,
         skip: skip,
       );
       await HiveDatabase.saveRemoteTotal(page.total);
-      debugPrint(
-        'API SUCCESS: skip=${page.skip}, '
-            'received=${page.contacts.length}, '
-            'total=${page.total}',
-      );
+
       for (final remoteContact in page.contacts) {
         final existing = HiveDatabase.getContact(
           remoteContact.localId,
